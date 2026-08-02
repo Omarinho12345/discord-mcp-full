@@ -1,173 +1,139 @@
-# Discord MCP Full 🤖💬
+# 🤖 Discord MCP Full — AI-Powered Discord Server Management
 
-A **fully functional** Model Context Protocol (MCP) server that gives AI agents (Claude, GPT, etc.) complete control over Discord servers — channels, messages, roles, moderation, embeds, threads, and more.
-
-Built on [discord.js](https://discord.js.org/) v14 and the [MCP SDK](https://modelcontextprotocol.io).
-
----
+A **fully functional** MCP (Model Context Protocol) server that gives AI agents complete control over Discord servers. Create channels, send messages, manage roles, moderate members — all through natural language.
 
 ## ✨ Features (30 Tools)
 
-### 🏠 Server Management
-| Tool | Description |
-|------|-------------|
-| `list-servers` | List all servers the bot is in |
-| `get-server-info` | Detailed server info (members, channels, roles, features) |
-
-### 📁 Channel Management
-| Tool | Description |
-|------|-------------|
-| `list-channels` | List all channels (text, voice, categories) |
-| `get-channel-info` | Detailed info about a specific channel |
-| `create-channel` | Create text / voice / category / announcement / forum channels |
-| `delete-channel` | Delete any channel |
-| `edit-channel` | Rename, set topic, NSFW, slowmode, move to category, etc. |
-| `set-channel-permissions` | Set permission overwrites for roles/members |
-
-### 💬 Messaging
-| Tool | Description |
-|------|-------------|
-| `send-message` | Send a text message |
-| `send-embed` | Send rich embed messages (title, fields, images, colors) |
-| `read-messages` | Read recent messages (up to 100) |
-| `delete-message` | Delete a message by ID |
-| `pin-message` | Pin a message |
-| `unpin-message` | Unpin a message |
-| `list-pinned-messages` | List all pinned messages |
-| `react-to-message` | Add emoji reactions |
-
-### 🧵 Threads
-| Tool | Description |
-|------|-------------|
-| `create-thread` | Create a thread (standalone or from a message) |
-| `list-threads` | List active threads in a channel |
-
-### 🎭 Roles
-| Tool | Description |
-|------|-------------|
-| `list-roles` | List all roles with permissions |
-| `create-role` | Create a role (color, hoist, mentionable, permissions) |
-| `delete-role` | Delete a role |
-| `assign-role` | Assign a role to a member |
-| `remove-role` | Remove a role from a member |
-
-### 👥 Members & Moderation
-| Tool | Description |
-|------|-------------|
-| `list-members` | List server members |
-| `get-member-info` | Detailed member info (roles, join date, avatar) |
-| `set-nickname` | Set or reset a member's nickname |
-| `kick-member` | Kick a member |
-| `ban-member` | Ban a member (with message deletion) |
-| `unban-member` | Unban a user |
-| `list-bans` | List all banned users |
-
----
+| Category | Tools |
+|----------|-------|
+| **Server** | `list-servers`, `get-server-info` |
+| **Channels** | `list-channels`, `get-channel-info`, `create-channel`, `delete-channel`, `edit-channel`, `set-channel-permissions` |
+| **Messages** | `send-message`, `send-embed`, `read-messages`, `delete-message`, `pin-message`, `unpin-message`, `list-pinned-messages`, `react-to-message` |
+| **Threads** | `create-thread`, `list-threads` |
+| **Roles** | `list-roles`, `create-role`, `delete-role`, `assign-role`, `remove-role` |
+| **Moderation** | `list-members`, `get-member-info`, `set-nickname`, `kick-member`, `ban-member`, `unban-member`, `list-bans` |
 
 ## 🚀 Quick Start
 
-### 1. Prerequisites
+### Prerequisites
 - Node.js 18+
-- A Discord bot with these **privileged intents** enabled in the [Developer Portal](https://discord.com/developers/applications):
-  - ✅ Server Members Intent
-  - ✅ Message Content Intent
-- Bot permissions: Administrator (or granular: Manage Channels, Manage Roles, Send Messages, Read History, Kick/Ban Members, Manage Messages, Create Threads, etc.)
+- A Discord bot with proper permissions ([invite link](https://discord.com/api/oauth2/authorize?client_id=YOUR_CLIENT_ID&permissions=8&scope=bot))
 
-### 2. Install
+### Installation
+
 ```bash
-git clone https://github.com/YOUR_USERNAME/discord-mcp-full.git
+git clone https://github.com/Omarinho12345/discord-mcp-full.git
 cd discord-mcp-full
 npm install
 npm run build
 ```
 
-### 3. Configure
+### Configure
+
 ```bash
 cp .env.example .env
-# Edit .env and paste your bot token
+# Edit .env and add your bot token
 ```
 
-### 4. Run
+### Run
+
 ```bash
 npm start
 ```
 
----
+## 🏗️ Auto Server Setup
 
-## 🔌 Use with Claude Desktop
+Want to set up a full server structure instantly? Use the Python setup script:
+
+```bash
+pip install requests
+python setup_server.py
+```
+
+This creates:
+- 6 categories (Information, General, Development, Voice, Staff, AI Zone)
+- 18 text channels with topics
+- 4 voice channels
+- 6 roles (Admin, Moderator, Developer, Member, Bot, AI Agent)
+- Welcome & rules embed messages
+
+## 🔌 Connect to AI Clients
+
+### Claude Desktop
 
 Add to `claude_desktop_config.json`:
-
 ```json
 {
   "mcpServers": {
     "discord": {
       "command": "node",
-      "args": ["/absolute/path/to/discord-mcp-full/build/index.js"],
+      "args": ["/path/to/discord-mcp-full/build/index.js"],
       "env": {
-        "DISCORD_TOKEN": "your_bot_token_here"
+        "DISCORD_TOKEN": "your_token"
       }
     }
   }
 }
 ```
 
-Restart Claude Desktop. You can now say things like:
+### Cursor / Other MCP Clients
 
-- *"Create a text channel called #announcements under the Info category"*
-- *"Read the last 20 messages from #general"*
-- *"Send an embed to #welcome with a title and description"*
-- *"Create a role called Moderator with ManageMessages permission"*
-- *"Ban user X for spamming"*
-- *"Create a thread from the latest message in #dev"*
+See `mcp-configs/` directory for templates.
 
----
-
-## 🔌 Use with any MCP client
-
-This server speaks standard MCP over **stdio**, so it works with any MCP-compatible client:
+## 🐳 Docker
 
 ```bash
-npx @modelcontextprotocol/inspector node build/index.js
+docker compose run --rm discord-mcp
 ```
 
----
+## 🔐 Security
 
-## 🔒 Security
+- **NEVER** commit your `.env` file (it's in `.gitignore`)
+- Use environment variables for tokens
+- Give your bot only the permissions it needs
+- Keep your bot token private — reset it if exposed
 
-- **Never** commit your `.env` file or bot token.
-- The `.gitignore` is pre-configured to exclude `.env`.
-- Use the least-privilege permissions your bot needs.
-- All destructive operations (delete, ban, kick) are logged to stderr.
+## 📋 Bot Permissions Needed
 
----
+For full functionality, your bot needs:
+- Manage Channels
+- Manage Roles
+- Manage Messages
+- Send Messages
+- Read Message History
+- Kick Members
+- Ban Members
+- Manage Threads
+- Add Reactions
+- Embed Links
+- Pin Messages
+
+Or simply use **Administrator** permission for development.
+
+## 🛠️ Development
+
+```bash
+npm run dev      # Watch mode
+npm run build    # Compile TypeScript
+npm run inspect  # MCP Inspector (debugging)
+```
 
 ## 📁 Project Structure
 
 ```
-discord-mcp-full/
+.
 ├── src/
-│   └── index.ts        # All MCP tools & Discord logic
-├── build/              # Compiled JS (after npm run build)
+│   └── index.ts          # MCP server (30 tools)
+├── mcp-configs/          # Client configuration templates
+├── setup_server.py       # Auto server setup script
+├── Dockerfile            # Container support
+├── docker-compose.yml
 ├── package.json
 ├── tsconfig.json
 ├── .env.example
-├── .gitignore
 └── README.md
 ```
 
----
-
-## 🛠 Development
-
-```bash
-npm run dev       # Watch mode
-npm run build     # Compile
-npm run inspect   # MCP Inspector
-```
-
----
-
-## 📜 License
+## 📄 License
 
 MIT

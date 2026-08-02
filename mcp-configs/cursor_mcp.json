@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "discord": {
+      "command": "node",
+      "args": ["/path/to/discord-mcp-full/build/index.js"],
+      "env": {
+        "DISCORD_TOKEN": "YOUR_BOT_TOKEN_HERE"
+      }
+    }
+  }
+}

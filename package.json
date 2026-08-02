@@ -1,6 +1,6 @@
 {
   "name": "discord-mcp-full",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Fully functional Discord MCP server — AI agent control for channels, messages, roles, moderation, embeds, threads & more",
   "type": "module",
   "main": "build/index.js",
@@ -11,9 +11,10 @@
     "build": "tsc",
     "start": "node build/index.js",
     "dev": "tsc -w",
+    "setup": "python3 setup_server.py",
     "inspect": "npx @modelcontextprotocol/inspector node build/index.js"
   },
-  "keywords": ["discord", "mcp", "claude", "ai-agent", "model-context-protocol"],
+  "keywords": ["discord", "mcp", "claude", "ai-agent", "model-context-protocol", "discord-bot"],
   "author": "",
   "license": "MIT",
   "dependencies": {

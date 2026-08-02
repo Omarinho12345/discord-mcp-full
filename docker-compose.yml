@@ -1,0 +1,11 @@
+version: '3.8'
+
+services:
+  discord-mcp:
+    build: .
+    container_name: discord-mcp-full
+    environment:
+      - DISCORD_TOKEN=${DISCORD_TOKEN}
+    stdin_open: true
+    # MCP servers use stdio - run interactively or via an MCP client
+    # docker compose run --rm discord-mcp
