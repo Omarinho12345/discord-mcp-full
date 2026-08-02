@@ -220,6 +220,10 @@ const ChannelSchema = ServerSchema.extend({
 const SendMessageSchema = ChannelSchema.extend({
   message: z.string().describe("Message content"),
 });
+const SendDmSchema = ServerSchema.extend({
+  member: z.string().describe("Member name or ID"),
+  message: z.string().describe("Message content"),
+});
 const SendEmbedSchema = ChannelSchema.extend({
   title: z.string().optional(),
   description: z.string().optional(),
@@ -337,7 +341,7 @@ function channelTypeFromString(type: string): ChannelType {
 
 // ─── MCP Server ───────────────────────────────────────────────────────────────
 const server = new Server(
-  { name: "discord-mcp-full", version: "2.0.0" },
+  { name: "discord-mcp-full", version: "2.2.0" },
   { capabilities: { tools: {} } }
 );
 
@@ -352,6 +356,7 @@ const TOOL_DEFINITIONS = [
   { name: "edit-channel", description: "Edit channel name, topic, NSFW, slowmode, category, position", inputSchema: { type: "object", properties: { server: { type: "string" }, channel: { type: "string" }, name: { type: "string" }, topic: { type: "string" }, nsfw: { type: "boolean" }, slowmode: { type: "number" }, category: { type: "string" }, position: { type: "number" }, bitrate: { type: "number" }, user_limit: { type: "number" } }, required: ["channel"] } },
   { name: "set-channel-permissions", description: "Set permission overwrites for a role or member on a channel", inputSchema: { type: "object", properties: { server: { type: "string" }, channel: { type: "string" }, role_or_member: { type: "string" }, allow: { type: "array", items: { type: "string" } }, deny: { type: "array", items: { type: "string" } } }, required: ["channel", "role_or_member"] } },
   { name: "send-message", description: "Send a text message to a channel", inputSchema: { type: "object", properties: { server: { type: "string" }, channel: { type: "string" }, message: { type: "string" } }, required: ["channel", "message"] } },
+  { name: "send-dm", description: "Send a direct message to a member via the bot API (no web captchas — unlike Discord web DMs). Requires the bot to share a server with the target user. Use server to scope member lookup.", inputSchema: { type: "object", properties: { server: { type: "string" }, member: { type: "string" }, message: { type: "string" } }, required: ["member", "message"] } },
   { name: "send-embed", description: "Send a rich embed message", inputSchema: { type: "object", properties: { server: { type: "string" }, channel: { type: "string" }, title: { type: "string" }, description: { type: "string" }, color: { type: "string" }, fields: { type: "array", items: { type: "object", properties: { name: { type: "string" }, value: { type: "string" }, inline: { type: "boolean" } } } }, footer: { type: "string" }, thumbnail: { type: "string" }, image: { type: "string" }, author: { type: "string" } }, required: ["channel"] } },
   { name: "read-messages", description: "Read recent messages from a channel", inputSchema: { type: "object", properties: { server: { type: "string" }, channel: { type: "string" }, limit: { type: "number" } }, required: ["channel"] } },
   { name: "delete-message", description: "Delete a message by ID", inputSchema: { type: "object", properties: { server: { type: "string" }, channel: { type: "string" }, message_id: { type: "string" } }, required: ["channel", "message_id"] } },
@@ -506,6 +511,21 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const ch = await findChannel(cid, sid);
         const sent = await ch.send(message);
         return { content: [{ type: "text", text: `✅ Message sent to #${ch.name} in ${ch.guild.name}.\nMessage ID: ${sent.id}` }] };
+      }
+
+      case "send-dm": {
+        const { server: sid, member: mid, message } = SendDmSchema.parse(args);
+        const member = await findMember(mid, sid);
+        try {
+          const sent = await member.send(message);
+          return { content: [{ type: "text", text: `✅ DM sent to ${member.user.tag} (${member.id}).\nMessage ID: ${sent.id}` }] };
+        } catch (err: any) {
+          const code = err?.code;
+          if (code === 50007 || code === 50013) {
+            return { content: [{ type: "text", text: `❌ Cannot DM ${member.user.tag}: they have direct messages disabled for this server / for non-friends. Skip this target.` }], isError: true };
+          }
+          return { content: [{ type: "text", text: `❌ Failed to DM ${member.user.tag}: ${err instanceof Error ? err.message : String(err)}` }], isError: true };
+        }
       }
 
       case "send-embed": {

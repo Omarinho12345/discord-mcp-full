@@ -1,6 +1,6 @@
 {
   "name": "discord-mcp-full",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "Fully functional Discord MCP server — AI agent control for channels, messages, roles, moderation, embeds, threads & more",
   "type": "module",
   "main": "build/index.js",
