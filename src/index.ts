@@ -135,7 +135,7 @@ async function findAnyChannel(
       .join(", ");
     throw new Error(`Channel "${channelIdentifier}" not found in "${guild.name}". Available: ${available}`);
   }
-  return channels.first()!;
+  return channels.first() as GuildChannel;
 }
 
 // ─── Helper: find member ──────────────────────────────────────────────────────
@@ -169,6 +169,9 @@ async function findRole(
   const guild = await findGuild(guildIdentifier);
   const role = guild.roles.cache.get(roleIdentifier);
   if (role) return role;
+  if (roleIdentifier.toLowerCase() === "@everyone" || roleIdentifier.toLowerCase() === "everyone") {
+    return guild.roles.everyone;
+  }
   const cleanName = roleIdentifier.toLowerCase().replace(/^@/, "");
   const roles = guild.roles.cache.filter((r) => r.name.toLowerCase() === cleanName);
   if (roles.size === 0) {
@@ -410,7 +413,7 @@ server.setRequestHandler(CallToolRequestSchema, async (request) => {
         const guild = await findGuild(sid);
         const channels = guild.channels.cache.map((c) => ({
           name: c.name, id: c.id, type: ChannelType[c.type],
-          parentId: c.parentId, position: c.position,
+          parentId: c.parentId, position: "position" in c ? c.position : null,
         }));
         return { content: [{ type: "text", text: JSON.stringify(channels, null, 2) }] };
       }
@@ -738,6 +741,99 @@ client.once("ready", () => {
 
 client.on("error", (err) => {
   console.error("Discord client error:", err);
+});
+
+// ─── Ticket system (button interactions) ─────────────────────────────────────
+const TICKET_CATEGORY_ID = "1531638270696493086"; // 🎫 SUPPORT & TICKETS
+const STAFF_CHAT_ID = "1533450794983227397";      // 🛡・staff-chat
+const STAFF_ROLES = ["Admin", "Mod", "Captain", "Founder", "Johan"];
+
+client.on("interactionCreate", async (interaction) => {
+  if (!interaction.isButton()) return;
+  try {
+    if (interaction.customId === "open_ticket_btn") {
+      await interaction.deferReply({ ephemeral: true });
+      const guild = interaction.guild!;
+      const slug =
+        interaction.user.username.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") ||
+        "user";
+      const displayName = (interaction.member as any)?.nickname || interaction.user.username;
+
+      // One open ticket per user
+      const existing = guild.channels.cache.find(
+        (c) => c.name === `ticket-${slug}` && c.type === ChannelType.GuildText
+      );
+      if (existing) {
+        await interaction.editReply({ content: `You already have an open ticket: <#${existing.id}>` });
+        return;
+      }
+
+      const category = guild.channels.cache.get(TICKET_CATEGORY_ID) as CategoryChannel | undefined;
+      const channel = await guild.channels.create({
+        name: `ticket-${slug}`,
+        type: ChannelType.GuildText,
+        parent: category?.id,
+        topic: `Support ticket for ${interaction.user.tag} — opened ${new Date().toISOString()}`,
+      });
+      await channel.permissionOverwrites.create(guild.roles.everyone, { ViewChannel: false });
+      await channel.permissionOverwrites.create(interaction.user.id, {
+        ViewChannel: true, SendMessages: true, ReadMessageHistory: true,
+        AttachFiles: true, EmbedLinks: true, AddReactions: true,
+      });
+      for (const roleName of STAFF_ROLES) {
+        const role = guild.roles.cache.find((r) => r.name === roleName);
+        if (role) {
+          await channel.permissionOverwrites.create(role.id, {
+            ViewChannel: true, SendMessages: true, ReadMessageHistory: true,
+            AttachFiles: true, EmbedLinks: true,
+          });
+        }
+      }
+
+      const embed = new EmbedBuilder()
+        .setTitle(`🎫 Ticket — ${displayName}`)
+        .setDescription(
+          "Support ticket opened. Tell us what you need and the team will respond here.\n\n" +
+            "**Before you ask:**\n" +
+            "• Your account must be **public** to verify and track views\n" +
+            "• Payout questions: include your account email\n" +
+            "• Bugs: use the template from <#1533450800439889920>"
+        )
+        .setColor(0x2e9be6)
+        .setFooter({ text: "Clipars Support" });
+      await channel.send({
+        embeds: [embed],
+        components: [
+          {
+            type: 1,
+            components: [{ type: 2, style: 4, label: "Close Ticket", customId: "close_ticket_btn" }],
+          },
+        ],
+      });
+      await interaction.editReply({ content: `🎫 Your ticket is ready: <#${channel.id}>` });
+    } else if (interaction.customId === "close_ticket_btn") {
+      await interaction.deferReply({ ephemeral: true });
+      const guild = interaction.guild!;
+      const channel = interaction.channel;
+      if (channel) {
+        const staff = guild.channels.cache.get(STAFF_CHAT_ID) as TextChannel | undefined;
+        if (staff) {
+          await staff.send(`🔒 **Ticket closed:** ${"name" in channel ? channel.name : "unknown"} by ${interaction.user.tag}`);
+        }
+        await (channel as TextChannel).delete(`Ticket closed by ${interaction.user.tag}`);
+        await interaction.editReply({ content: "Ticket closed. Thanks for contacting Clipars! 💙" });
+      }
+    }
+  } catch (error) {
+    console.error("Ticket interaction error:", error);
+    try {
+      if (interaction.deferred || interaction.replied) {
+        await interaction.editReply({ content: "⚠️ Something went wrong — please try again or DM the team." });
+      } else {
+        await interaction.reply({ content: "⚠️ Something went wrong — please try again or DM the team.", ephemeral: true });
+      }
+    } catch { /* ignore */ }
+  }
 });
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
