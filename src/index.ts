@@ -856,6 +856,27 @@ client.on("interactionCreate", async (interaction) => {
   }
 });
 
+// ─── Auto-role for new members ────────────────────────────────────────────────
+const AUTO_CLIPPER_ROLE_ID = "1531637331700744355"; // @Clipper
+const AUTO_ROLE_SKIP_IDS = new Set([
+  "783032955018149888", // omi92 (Owner)
+  "1173728335403163708", // jo_ado07 (Johan)
+]);
+
+client.on("guildMemberAdd", async (member) => {
+  try {
+    if (member.user.bot) return; // never role bots
+    if (AUTO_ROLE_SKIP_IDS.has(member.user.id)) return;
+    const role = member.guild.roles.cache.get(AUTO_CLIPPER_ROLE_ID);
+    if (role && !member.roles.cache.has(AUTO_CLIPPER_ROLE_ID)) {
+      await member.roles.add(role, "Auto-assigned Clipper on join");
+      console.error(`✅ Auto-assigned @Clipper to ${member.user.tag}`);
+    }
+  } catch (error) {
+    console.error("Auto-role error:", error);
+  }
+});
+
 // ─── Main ─────────────────────────────────────────────────────────────────────
 async function main() {
   const token = process.env.DISCORD_TOKEN;
