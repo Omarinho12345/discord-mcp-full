@@ -878,6 +878,14 @@ client.on("guildMemberAdd", async (member) => {
 });
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
+// Never let a stray async error kill the persistent bot (tickets depend on it).
+process.on("unhandledRejection", (reason) => {
+  console.error("⚠️ Unhandled rejection (kept alive):", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("⚠️ Uncaught exception (kept alive):", err);
+});
+
 async function main() {
   const token = process.env.DISCORD_TOKEN;
   if (!token) {
