@@ -1003,30 +1003,41 @@ client.on("messageCreate", async (msg) => {
       return;
     }
 
-    // ── natural chat vibes (ARMY channels only, light touch) ──
-    if (isArmy && Math.random() < 0.6) {
+    // ── natural chat vibes (ARMY channels only) ──
+    if (isArmy && !low.startsWith("!")) {
       const u = msg.author.username;
-      const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
-      if (/^(yo|hey|hello|wsg|wassup|sup|gm|good morning)\b/i.test(low)) {
-        await msg.reply(pick([
-          `yo ${u} 👋 what's good`,
-          `ayy ${u} 🔥`,
-          `${u}!! wassup man`,
-          `gm ${u} let's get this bread 💸`,
-        ]));
-      } else if (/\b(gg|lets go|let's go|lesgo|w in the chat|we up)\b/i.test(low)) {
-        await msg.react("🔥");
-      } else if (/\b(how (do|does) .*pay|payout|when do i get paid|per view|per positive)\b/i.test(low)) {
-        await msg.reply(pick([
-          `pay is per positive reply you hand off + % when the deal closes. everything's in <#1537040461976440963> 💰`,
-          `outcomes only bro, no pay for just sending. check <#1537040461976440963> for numbers`,
-        ]));
-      } else if (/\bhow many dm|dm limit|how much.*send\b/i.test(low)) {
-        await msg.reply(`30 to 40 new dms a day max, spaced out. comment on their post first, always`);
-      } else if (/\b(script|what do i say|template)\b/i.test(low)) {
-        await msg.reply(`scripts are all in <#1541440354178310287> part 3, rotate them so you're not sending the same text everywhere`);
-      } else if (/\bi got a positive|they replied|they want (a )?call|they'?re interested\b/i.test(low)) {
-        await msg.reply(`AYYY 🔥 screenshot it and run \`!positive @handle\` right now, founders will take it from here 💰`);
+      const mentioned = msg.mentions.users.has(client.user?.id || "");
+      const isQuestion = /\?\s*$/.test(content);
+      const interesting =
+        mentioned ||
+        /^(yo|hey|hello|hi|wsg|wassup|sup|gm|good morning|goodnight|gn)\b/i.test(low) ||
+        /\b(gg|lets go|let's go|lesgo|we up|huge|insane|crazy)\b/i.test(low) ||
+        /\b(pay|payout|paid|dm|dms|lead|leads|script|scripts|brand|brands|campaign|positive|reply|views|clip|clips|clipars)\b/i.test(low);
+
+      // always answer when mentioned or asked a direct question that's on-topic;
+      // otherwise chime in ~35% of the time when it looks like our lane
+      const shouldTalk = mentioned || (interesting && (isQuestion || Math.random() < 0.35));
+      if (shouldTalk) {
+        try {
+          // build short history from recent channel messages
+          const recent = await msg.channel.messages.fetch({ limit: 12 });
+          const hist = [...recent.values()].reverse().map((m) => ({
+            role: m.author.id === client.user?.id ? "assistant" : "user",
+            content: `${m.author.username}: ${m.content.slice(0, 300)}`,
+          }));
+          hist.push({ role: "user", content: `${u}: ${content.slice(0, 500)}` });
+          const { chatReply } = await import("./army_brain.mjs");
+          const reply = await chatReply(hist);
+          if (reply) {
+            if (mentioned) await msg.reply(reply);
+            else {
+              await msg.channel.sendTyping().catch(() => {});
+              await (msg.channel as any).send(reply);
+            }
+          }
+        } catch (e) {
+          console.error("brain error:", e);
+        }
       }
     }
   } catch (e) {
