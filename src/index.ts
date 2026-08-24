@@ -22,6 +22,11 @@ import {
   NewsChannel,
 } from "discord.js";
 import { z } from "zod";
+import {
+  ARMY_GUILD, HANDOFFS_CH, WINS_CH,
+  recordPositive, markHandedOff, recordSummary,
+} from "./army_ops.mjs";
+import * as fs2 from "node:fs";
 
 // ─── Load environment variables ───────────────────────────────────────────────
 dotenv.config();
@@ -884,6 +889,73 @@ client.on("guildMemberAdd", async (member) => {
     console.error("Auto-role error:", error);
   }
 });
+
+// ─── Army ops: !positive / !summary commands + 21:00 leaderboard ─────────────
+client.on("messageCreate", async (msg) => {
+  try {
+    if (msg.author.bot || msg.guild?.id !== ARMY_GUILD) return;
+    const content = msg.content.trim().toLowerCase();
+
+    if (content.startsWith("!positive")) {
+      const parts = msg.content.split(/\s+/);
+      const handle = parts[1] || "";
+      if (!handle) {
+        await msg.reply("Usage: `!positive @brandhandle` (attach the screenshot to this message)");
+        return;
+      }
+      recordPositive(msg.author.username, handle, msg.attachments.size > 0);
+      markHandedOff(handle);
+      const ch = msg.client.channels.cache.get(HANDOFFS_CH);
+      if (ch && ch.isTextBased()) {
+        await (ch as any).send({
+          content:
+            `🤝 **POSITIVE HANDOFF**\n` +
+            `**Lead:** ${handle}\n**By:** ${msg.author.username}\n` +
+            `**Proof:** ${msg.attachments.size > 0 ? "attached ✅" : "none provided ⚠️"}\n` +
+            (msg.attachments.size > 0 ? msg.attachments.map((a) => a.url).join("\n") : ""),
+        });
+      }
+      await msg.react("💰");
+      await msg.reply(`Logged ✅ ${handle} handed off to founders. 💰`);
+    }
+
+    if (content.startsWith("!summary")) {
+      // !summary 18 2 1  → sent replies dead
+      const p = msg.content.split(/\s+/).slice(1).map(Number);
+      const [sent = 0, replies = 0, dead = 0] = p;
+      recordSummary(msg.author.username, sent, replies, dead);
+      await msg.reply(`Logged 📊 ${sent} sent · ${replies} replies · ${dead} dead. See you at 21:00!`);
+    }
+  } catch (e) {
+    console.error("army command error:", e);
+  }
+});
+
+// 21:00 daily leaderboard
+import { CronJob } from "cron";
+import * as path2 from "node:path";
+import * as os2 from "node:os";
+new CronJob("0 21 * * *", async () => {
+  try {
+    const sumsFile = path2.join(os2.homedir(), "clipars-army", "summaries.json");
+    const sums: Array<{date:string; soldier:string; sent:number; replies:number; dead:number}> =
+      fs2.existsSync(sumsFile) ? JSON.parse(fs2.readFileSync(sumsFile, "utf8")) : [];
+    const today = new Date().toISOString().slice(0, 10);
+    const todays = sums.filter((s) => s.date === today);
+    const ch = client.channels.cache.get(WINS_CH);
+    if (!ch || !ch.isTextBased()) return;
+    if (todays.length === 0) {
+      await (ch as any).send("📊 No summaries logged today. Use `!summary <sent> <replies> <dead>`.");
+      return;
+    }
+    const ranked = [...todays].sort((a, b) => b.replies - a.replies);
+    const lines = ranked.map((s, i) =>
+      `${["🥇","🥈","🥉"][i] || "▫️"} **${s.soldier}** — ${s.sent} sent, **${s.replies} replied**, ${s.dead} dead`);
+    await (ch as any).send(`🏆 **DAILY LEADERBOARD — ${today}**\n${lines.join("\n")}`);
+  } catch (e) {
+    console.error("leaderboard error:", e);
+  }
+}, null, true, "Europe/Rome");
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 // Never let a stray async error kill the persistent bot (tickets depend on it).
