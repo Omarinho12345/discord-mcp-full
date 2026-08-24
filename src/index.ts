@@ -988,6 +988,47 @@ client.on("messageCreate", async (msg) => {
       const n = await distributeBatches();
       await msg.reply(`📦 Distributed ${n} batch(es). Check DMs.`);
     }
+
+    // Founders: make the bot speak (!say #channel-or-here your text)
+    if (low.startsWith("!say") && FOUNDER_IDS.includes(msg.author.id)) {
+      const rest = content.slice(4).trim();
+      if (rest) {
+        const m = rest.match(/<#(\d+)>\s*([\s\S]+)/);
+        const target = m ? msg.client.channels.cache.get(m[1]) : msg.channel;
+        const text = m ? m[2] : rest;
+        if (target && target.isTextBased()) {
+          await (target as any).send(text);
+        }
+      }
+      return;
+    }
+
+    // ── natural chat vibes (ARMY channels only, light touch) ──
+    if (isArmy && Math.random() < 0.6) {
+      const u = msg.author.username;
+      const pick = (a: string[]) => a[Math.floor(Math.random() * a.length)];
+      if (/^(yo|hey|hello|wsg|wassup|sup|gm|good morning)\b/i.test(low)) {
+        await msg.reply(pick([
+          `yo ${u} 👋 what's good`,
+          `ayy ${u} 🔥`,
+          `${u}!! wassup man`,
+          `gm ${u} let's get this bread 💸`,
+        ]));
+      } else if (/\b(gg|lets go|let's go|lesgo|w in the chat|we up)\b/i.test(low)) {
+        await msg.react("🔥");
+      } else if (/\b(how (do|does) .*pay|payout|when do i get paid|per view|per positive)\b/i.test(low)) {
+        await msg.reply(pick([
+          `pay is per positive reply you hand off + % when the deal closes. everything's in <#1537040461976440963> 💰`,
+          `outcomes only bro, no pay for just sending. check <#1537040461976440963> for numbers`,
+        ]));
+      } else if (/\bhow many dm|dm limit|how much.*send\b/i.test(low)) {
+        await msg.reply(`30 to 40 new dms a day max, spaced out. comment on their post first, always`);
+      } else if (/\b(script|what do i say|template)\b/i.test(low)) {
+        await msg.reply(`scripts are all in <#1541440354178310287> part 3, rotate them so you're not sending the same text everywhere`);
+      } else if (/\bi got a positive|they replied|they want (a )?call|they'?re interested\b/i.test(low)) {
+        await msg.reply(`AYYY 🔥 screenshot it and run \`!positive @handle\` right now, founders will take it from here 💰`);
+      }
+    }
   } catch (e) {
     console.error("army command error:", e);
   }
