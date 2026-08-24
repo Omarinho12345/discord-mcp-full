@@ -1,6 +1,17 @@
 export declare const ARMY_GUILD: string;
 export declare const HANDOFFS_CH: string;
 export declare const WINS_CH: string;
+export declare const LEADERSHIP_CH: string;
 export declare function recordPositive(soldier: string, handle: string, proof: boolean, note?: string): void;
 export declare function markHandedOff(handle: string): void;
 export declare function recordSummary(soldier: string, sent: number, replies: number, dead: number): void;
+export declare function setReady(userId: string, username: string): { existed: boolean; entry: any };
+export declare function rosterActive(): any[];
+export declare function getRosterEntry(userId: string): any;
+export declare function addStrike(userId: string): any;
+export declare function resetStrikes(userId: string): void;
+export declare function takeLeads(n: number, userId: string, username: string): any[];
+export declare function reassignLeads(userId: string): number;
+export declare function staleBatches(): any[];
+export declare function activeSince(userId: string, sinceIso: string): boolean;
+export declare function markBatchWorked(id: string): void;

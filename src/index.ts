@@ -23,8 +23,10 @@ import {
 } from "discord.js";
 import { z } from "zod";
 import {
-  ARMY_GUILD, HANDOFFS_CH, WINS_CH,
-  recordPositive, markHandedOff, recordSummary,
+  ARMY_GUILD, HANDOFFS_CH, WINS_CH, LEADERSHIP_CH,
+  recordPositive as recPos, markHandedOff, recordSummary as recSum,
+  setReady, rosterActive, getRosterEntry, addStrike, resetStrikes,
+  takeLeads, reassignLeads, staleBatches, activeSince, markBatchWorked,
 } from "./army_ops.mjs";
 import * as fs2 from "node:fs";
 
@@ -890,21 +892,68 @@ client.on("guildMemberAdd", async (member) => {
   }
 });
 
-// ─── Army ops: !positive / !summary commands + 21:00 leaderboard ─────────────
+// ─── Army ops: commands + orchestration ─────────────────────────────────────
+const SOLDIER_ROLE = "1541413687309639692";
+const RECRUIT_ROLE = "1541413692367835199";
+const FOUNDER_IDS = ["783032955018149888", "1244568770710736896", "1173728335403163708"];
+
+async function dmUser(userId: string, content: string) {
+  try {
+    const user = await client.users.fetch(userId);
+    await user.send(content);
+    return true;
+  } catch { return false; }
+}
+
 client.on("messageCreate", async (msg) => {
   try {
-    if (msg.author.bot || msg.guild?.id !== ARMY_GUILD) return;
-    const content = msg.content.trim().toLowerCase();
+    if (msg.author.bot) return;
+    const isArmy = msg.guild?.id === ARMY_GUILD;
+    const content = msg.content.trim();
+    const low = content.toLowerCase();
 
-    if (content.startsWith("!positive")) {
-      const parts = msg.content.split(/\s+/);
+    // READY works in guild OR dm — that's the join trigger
+    if (low === "ready" || low.startsWith("!ready")) {
+      if (isArmy || !msg.guild) {
+        const { existed } = setReady(msg.author.id, msg.author.username);
+        resetStrikes(msg.author.id);
+        // promote Recruit -> Soldier
+        let promoted = false;
+        if (isArmy) {
+          const m = msg.member;
+          if (m?.roles?.cache.has(RECRUIT_ROLE)) {
+            await m.roles.remove(RECRUIT_ROLE, "READY - joined rotation");
+            await m.roles.add(SOLDIER_ROLE, "READY - joined rotation");
+            promoted = true;
+          } else if (m && !m.roles.cache.has(SOLDIER_ROLE)) {
+            await m.roles.add(SOLDIER_ROLE, "READY - joined rotation");
+            promoted = true;
+          }
+        }
+        await msg.reply(
+          `🪖 **Welcome to the rotation${existed ? " back" : ""}, ${msg.author.username}!**\n` +
+          `You're now a Soldier. First batch of 25 leads + script lands in your DMs tomorrow morning (9:00).\n` +
+          `Rules: first 10 DMs within 24h of the batch · daily \`!summary sent replies dead\` · positives = \`!positive @handle\` with screenshot. 💰`);
+        const lead = msg.client.channels.cache.get(LEADERSHIP_CH);
+        if (lead && lead.isTextBased()) {
+          await (lead as any).send(`🟢 **READY:** ${msg.author.username} (${msg.author.id}) joined the rotation.${promoted ? " Promoted to Soldier." : ""}`);
+        }
+      }
+      return;
+    }
+
+    if (!isArmy) return;
+
+    if (low.startsWith("!positive")) {
+      const parts = content.split(/\s+/);
       const handle = parts[1] || "";
       if (!handle) {
         await msg.reply("Usage: `!positive @brandhandle` (attach the screenshot to this message)");
         return;
       }
-      recordPositive(msg.author.username, handle, msg.attachments.size > 0);
+      recPos(msg.author.username, handle, msg.attachments.size > 0, msg.author.id);
       markHandedOff(handle);
+      markBatchWorkedByUser(msg.author.id);
       const ch = msg.client.channels.cache.get(HANDOFFS_CH);
       if (ch && ch.isTextBased()) {
         await (ch as any).send({
@@ -919,17 +968,107 @@ client.on("messageCreate", async (msg) => {
       await msg.reply(`Logged ✅ ${handle} handed off to founders. 💰`);
     }
 
-    if (content.startsWith("!summary")) {
-      // !summary 18 2 1  → sent replies dead
-      const p = msg.content.split(/\s+/).slice(1).map(Number);
+    if (low.startsWith("!summary")) {
+      const p = content.split(/\s+/).slice(1).map(Number);
       const [sent = 0, replies = 0, dead = 0] = p;
-      recordSummary(msg.author.username, sent, replies, dead);
-      await msg.reply(`Logged 📊 ${sent} sent · ${replies} replies · ${dead} dead. See you at 21:00!`);
+      recSum(msg.author.username, sent, replies, dead);
+      markBatchWorkedByUser(msg.author.id);
+      await msg.reply(`Logged 📊 ${sent} sent · ${replies} replies · ${dead} dead.`);
+    }
+
+    if (low.startsWith("!mystats")) {
+      const e = getRosterEntry(msg.author.id);
+      await msg.reply(e
+        ? `📋 ${msg.author.username}: status=${e.status}, strikes=${e.strikes}/2. Stay active!`
+        : `You're not in the rotation yet — say **READY** to join.`);
+    }
+
+    // Founders: force-distribute batches right now
+    if (low.startsWith("!distribute") && FOUNDER_IDS.includes(msg.author.id)) {
+      const n = await distributeBatches();
+      await msg.reply(`📦 Distributed ${n} batch(es). Check DMs.`);
     }
   } catch (e) {
     console.error("army command error:", e);
   }
 });
+
+function markBatchWorkedByUser(userId: string) {
+  const bPath = path2.join(os2.homedir(), "clipars-army", "batches.json");
+  if (!fs2.existsSync(bPath)) return;
+  const b = JSON.parse(fs2.readFileSync(bPath, "utf8"));
+  for (const x of b) if (x.user_id === userId && !x.worked) x.worked = true;
+  fs2.writeFileSync(bPath, JSON.stringify(b, null, 1));
+}
+
+// Morning 9:00 — DM 25 leads + script to every active soldier
+async function distributeBatches(): Promise<number> {
+  const active = rosterActive();
+  let count = 0;
+  for (const s of active) {
+    const leads = takeLeads(25, s.id, s.username);
+    if (leads.length === 0) {
+      await dmUser(s.id, "📭 No queued leads right now — more coming soon. Stand by.");
+      continue;
+    }
+    const list = leads.map((l, i) =>
+      `${i + 1}. ${l.brand} ${l.handle ? `(${l.handle})` : ""} ${l.platform ? `[${l.platform}]` : ""}`).join("\n");
+    const ok = await dmUser(s.id,
+      `🌅 **MORNING BATCH — ${leads.length} leads** (${new Date().toLocaleDateString("en-GB")})\n\n` +
+      `${list}\n\n` +
+      `📜 Script is in <#1541440354178310287> (#playbook Part 3). Comment before you DM!\n` +
+      `⏱ First 10 DMs within **24h** or you're pulled from rotation.\n` +
+      `📊 Tonight: \`!summary sent replied dead\`\n` +
+      `💰 Positive? Screenshot + \`!positive @handle\` IMMEDIATELY.`);
+    if (ok) count++;
+    else {
+      reassignLeads(s.id); // couldn't DM → give leads back
+    }
+  }
+  return count;
+}
+new CronJob("0 9 * * *", async () => {
+  try { await distributeBatches(); } catch (e) { console.error("batch error:", e); }
+}, null, true, "Europe/Rome");
+
+// 20:00 — nudges + enforcement sweep (24h stale batches)
+new CronJob("0 20 * * *", async () => {
+  try {
+    const stale = staleBatches();
+    const actions: string[] = [];
+    for (const b of stale) {
+      if (activeSince(b.user_id, b.at)) { markBatchWorked(b.id); continue; }
+      const entry = addStrike(b.user_id);
+      const n = reassignLeads(b.user_id);
+      if (entry) {
+        if (entry.status === "removed") {
+          const g = client.guilds.cache.get(ARMY_GUILD);
+          const m = g?.members.cache.get(b.user_id);
+          if (m) {
+            await m.roles.remove(SOLDIER_ROLE).catch(() => {});
+            await m.roles.add(RECRUIT_ROLE).catch(() => {});
+          }
+          await dmUser(b.user_id,
+            `⚠️ **Removed from rotation.** You didn't work your batch (no first 10 DMs in 24h, no summary).\n` +
+            `Leads were reassigned. Want back in? Message a founder **READY** when you can commit. 🪖`);
+          actions.push(`${b.username}: DEMOTED (2 strikes), ${n} leads reassigned`);
+        } else {
+          await dmUser(b.user_id,
+            `⚠️ **Strike ${entry.strikes}/2** — your morning batch hasn't been worked (first 10 DMs within 24h).\n` +
+            `Send them tonight or your leads get reassigned and you lose your slot.`);
+          actions.push(`${b.username}: strike ${entry.strikes}/2`);
+        }
+      }
+      markBatchWorked(b.id); // acted on this batch; don't double-strike
+    }
+    const ch = client.channels.cache.get(LEADERSHIP_CH);
+    if (ch && ch.isTextBased() && actions.length) {
+      await (ch as any).send(`⚖️ **Enforcement sweep:**\n` + actions.map((a) => `• ${a}`).join("\n"));
+    }
+  } catch (e) {
+    console.error("enforcement error:", e);
+  }
+}, null, true, "Europe/Rome");
 
 // 21:00 daily leaderboard
 import { CronJob } from "cron";
