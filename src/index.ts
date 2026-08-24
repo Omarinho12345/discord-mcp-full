@@ -862,15 +862,23 @@ const AUTO_ROLE_SKIP_IDS = new Set([
   "783032955018149888", // omi92 (Owner)
   "1173728335403163708", // jo_ado07 (Johan)
 ]);
+const ARMY_GUILD_ID = "1537028905335259246";
+const ARMY_RECRUIT_ROLE_ID = "1541413692367835199"; // @Recruit
 
 client.on("guildMemberAdd", async (member) => {
   try {
     if (member.user.bot) return; // never role bots
     if (AUTO_ROLE_SKIP_IDS.has(member.user.id)) return;
-    const role = member.guild.roles.cache.get(AUTO_CLIPPER_ROLE_ID);
-    if (role && !member.roles.cache.has(AUTO_CLIPPER_ROLE_ID)) {
-      await member.roles.add(role, "Auto-assigned Clipper on join");
-      console.error(`✅ Auto-assigned @Clipper to ${member.user.tag}`);
+    let roleId: string | undefined;
+    if (member.guild.id === ARMY_GUILD_ID) {
+      roleId = ARMY_RECRUIT_ROLE_ID;
+    } else {
+      roleId = AUTO_CLIPPER_ROLE_ID;
+    }
+    const role = member.guild.roles.cache.get(roleId);
+    if (role && !member.roles.cache.has(roleId)) {
+      await member.roles.add(role, "Auto-assigned on join");
+      console.error(`✅ Auto-assigned ${role.name} to ${member.user.tag} (${member.guild.name})`);
     }
   } catch (error) {
     console.error("Auto-role error:", error);
